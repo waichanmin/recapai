@@ -1,0 +1,39 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+
+  backend:
+    build: ./backend
+    working_dir: /app
+    command: node server.js
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - PORT=4000
+    volumes:
+      - ./backend:/app
+    ports:
+      - '4000:4000'
+    depends_on:
+      - redis
+
+  worker:
+    build: ./backend
+    working_dir: /app
+    command: node worker.js
+    environment:
+      - REDIS_URL=redis://redis:6379
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - redis
+
+  frontend:
+    image: nginx:alpine
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    ports:
+      - '8080:80'
+    depends_on:
+      - backend
