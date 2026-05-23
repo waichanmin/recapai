@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Stream Wave</title>
+    <style>
+      body { font-family: Arial, sans-serif; max-width: 800px; margin: 2rem auto; }
+      .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; }
+      progress { width: 100%; height: 20px; }
+    </style>
+  </head>
+  <body>
+    <h1>Stream Wave</h1>
+    <div class="card">
+      <input type="file" id="videoFile" accept="video/*" />
+      <button id="startBtn">Start processing</button>
+      <p id="status">Idle</p>
+      <progress id="progress" value="0" max="100"></progress>
+      <ul id="steps"></ul>
+      <a id="download" style="display:none;" href="#">Download final video</a>
+    </div>
+
+    <script>
+      const API = 'http://localhost:4000/api';
+      const statusEl = document.getElementById('status');
+      const progressEl = document.getElementById('progress');
+      const stepsEl = document.getElementById('steps');
+      const downloadEl = document.getElementById('download');
+
+      document.getElementById('startBtn').onclick = async () => {
+        const file = document.getElementById('videoFile').files[0];
+        if (!file) return alert('Pick a video first');
+
+        const form = new FormData();
+        form.append('video', file);
+
+        const resp = await fetch(`${API}/jobs`, { method: 'POST', body: form });
+        const data = await resp.json();
+        if (!resp.ok) return alert(data.error || 'Upload failed');
+
+        pollJob(data.jobId);
+      };
+
+      async function pollJob(jobId) {
+        downloadEl.style.display = 'none';
+        const interval = setInterval(async () => {
+          const resp = await fetch(`${API}/jobs/${jobId}`);
+          const job = await resp.json();
+          statusEl.textContent = `${job.status} (step ${job.currentStep}/${job.totalSteps})`;
+          progressEl.value = job.progress || 0;
+          stepsEl.innerHTML = (job.steps || []).map((s) => `<li>${s.name}: ${s.status}</li>`).join('');
+
+          if (job.status === 'completed') {
+            clearInterval(interval);
+            downloadEl.href = `${API}/jobs/${jobId}/download`;
+            downloadEl.style.display = 'inline';
+          }
+          if (job.status === 'failed') {
+            clearInterval(interval);
+            alert(`Job failed: ${job.error}`);
+          }
+        }, 1500);
+      }
+    </script>
+  </body>
+</html>
